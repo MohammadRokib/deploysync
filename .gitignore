@@ -38,4 +38,10 @@ build/
 servers/
 docs/profiles.json
 docs/
+release-file/
+test-patch/
+
 profiles.json
+
+# Editor Config File for Prettier
+.editorconfig
