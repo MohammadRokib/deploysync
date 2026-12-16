@@ -6,7 +6,7 @@
 <BorderPane xmlns="http://javafx.com/javafx"
             xmlns:fx="http://javafx.com/fxml"
             fx:controller="com.deploysync.view.patchbuilder.PatchBuilderController"
-            prefWidth="780" prefHeight="540">
+            prefWidth="780">
     <top>
         <VBox spacing="16">
             <padding>
