@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<BorderPane xmlns="http://javafx.com/javafx"
+            xmlns:fx="http://javafx.com/fxml"
+            fx:controller="com.deploysync.view.serversetup.ServerSetupModalController"
+            prefWidth="680" prefHeight="680">
+    <top>
+        <VBox spacing="12" styleClass="modal-header">
+            <padding>
+                <Insets top="18" right="24" bottom="16" left="24"/>
+            </padding>
+
+            <Label fx:id="modalTitleLabel" text="Environment Setup" styleClass="title-3"/>
+
+            <GridPane hgap="10" vgap="10">
+                <columnConstraints>
+                    <ColumnConstraints minWidth="140"/>
+                    <ColumnConstraints hgrow="ALWAYS"/>
+                </columnConstraints>
+
+                <Label text="Environment Name" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                <TextField fx:id="environmentNameField" promptText="e.g. UAT Environment"
+                           GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+            </GridPane>
+        </VBox>
+    </top>
+
+    <center>
+        <ScrollPane fitToWidth="true" styleClass="edge-to-edge">
+            <content>
+                <VBox spacing="16">
+                    <padding>
+                        <Insets top="20" right="24" bottom="20" left="24"/>
+                    </padding>
+
+                    <!-- Application Server Block -->
+                    <VBox spacing="12" styleClass="card">
+                        <HBox spacing="8" alignment="CENTER_LEFT">
+                            <FontIcon iconLiteral="mdi2s-server" iconSize="18" styleClass="server-block-icon"/>
+                            <Label text="Application Server" styleClass="title-4"/>
+                        </HBox>
+
+                        <fx:include fx:id="appCommonFields" source="CommonServerFields.fxml"/>
+
+                        <HBox spacing="10" alignment="CENTER_RIGHT">
+                            <Label fx:id="weblogicFetchStatusLabel" styleClass="text-muted, text-small"
+                                   wrapText="true" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                            <Button fx:id="fetchWeblogicButton" text="Load from Server"
+                                    onAction="#onFetchWeblogic" styleClass="button-outlined"/>
+                        </HBox>
+
+                        <GridPane hgap="10" vgap="12">
+                            <columnConstraints>
+                                <ColumnConstraints minWidth="140"/>
+                                <ColumnConstraints hgrow="ALWAYS"/>
+                            </columnConstraints>
+
+                            <Label text="Application Name" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                            <ComboBox fx:id="appNameCombo" editable="true" promptText="e.g. CapitaHyper"
+                                      maxWidth="Infinity" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+
+                            <Label text="Target Server" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                            <ComboBox fx:id="targetServerCombo" editable="true" promptText="e.g. AdminServer"
+                                      maxWidth="Infinity" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+
+                            <Label text="Master File Path" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+                            <HBox spacing="0" GridPane.rowIndex="2" GridPane.columnIndex="1">
+                                <ComboBox fx:id="masterFilePathCombo" editable="true"
+                                          promptText="e.g. C:\oracle\...\CapitaHyper.ear"
+                                          styleClass="left-pill" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                                <Button text="Browse…" onAction="#onBrowseMasterFile" styleClass="right-pill"/>
+                            </HBox>
+                        </GridPane>
+                    </VBox>
+
+                    <!-- Report Server Block -->
+                    <VBox spacing="12" styleClass="card">
+                        <HBox spacing="8" alignment="CENTER_LEFT">
+                            <FontIcon iconLiteral="mdi2f-file-chart-outline" iconSize="18" styleClass="server-block-icon"/>
+                            <Label text="Report Server" styleClass="title-4"/>
+                        </HBox>
+
+                        <fx:include fx:id="reportCommonFields" source="CommonServerFields.fxml"/>
+
+                        <GridPane hgap="10" vgap="12">
+                            <columnConstraints>
+                                <ColumnConstraints minWidth="140"/>
+                                <ColumnConstraints hgrow="ALWAYS"/>
+                            </columnConstraints>
+
+                            <Label text="Report Path" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                            <HBox spacing="0" GridPane.rowIndex="0" GridPane.columnIndex="1">
+                                <TextField fx:id="reportPathField" promptText="e.g. /u01/oracle/reports"
+                                           styleClass="left-pill" HBox.hgrow="ALWAYS"/>
+                                <Button text="Browse…" onAction="#onBrowseReportPath" styleClass="right-pill"/>
+                            </HBox>
+                        </GridPane>
+                    </VBox>
+
+                    <!-- Database Server Block -->
+                    <VBox spacing="12" styleClass="card">
+                        <HBox spacing="8" alignment="CENTER_LEFT">
+                            <FontIcon iconLiteral="mdi2d-database" iconSize="18" styleClass="server-block-icon"/>
+                            <Label text="Database Server" styleClass="title-4"/>
+                        </HBox>
+
+                        <fx:include fx:id="dbCommonFields" source="CommonServerFields.fxml"/>
+
+                        <GridPane hgap="10" vgap="12">
+                            <columnConstraints>
+                                <ColumnConstraints minWidth="140"/>
+                                <ColumnConstraints hgrow="ALWAYS"/>
+                            </columnConstraints>
+
+                            <Label text="Service Name" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                            <TextField fx:id="dbServiceNameField" promptText="e.g. orclpdb1"
+                                       GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                        </GridPane>
+
+                        <Label fx:id="dbPreviewLabel" styleClass="text-muted, text-small"/>
+                    </VBox>
+                </VBox>
+            </content>
+        </ScrollPane>
+    </center>
+
+    <bottom>
+        <HBox spacing="10" alignment="CENTER_RIGHT" styleClass="modal-footer">
+            <padding>
+                <Insets top="14" right="24" bottom="14" left="24"/>
+            </padding>
+
+            <Button fx:id="deleteButton" text="Delete" onAction="#onDelete" styleClass="danger"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Cancel" onAction="#onCancel" styleClass="button-outlined"/>
+            <Button text="Save" onAction="#onSave" styleClass="accent" defaultButton="true"/>
+        </HBox>
+    </bottom>
+</BorderPane>

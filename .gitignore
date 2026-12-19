@@ -40,8 +40,10 @@ docs/profiles.json
 docs/
 release-file/
 test-patch/
+/temp/
 
 profiles.json
+environments.json
 
 # Editor Config File for Prettier
 .editorconfig
