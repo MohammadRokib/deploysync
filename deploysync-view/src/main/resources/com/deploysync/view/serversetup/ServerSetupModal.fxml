@@ -96,17 +96,37 @@
 
                         <fx:include fx:id="reportCommonFields" source="CommonServerFields.fxml"/>
 
+                        <HBox spacing="10" alignment="CENTER_RIGHT">
+                            <Label fx:id="reportFetchStatusLabel" styleClass="text-muted, text-small"
+                                   wrapText="true" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                            <Button fx:id="fetchReportServerButton" text="Load from Server"
+                                    onAction="#onFetchReportServer" styleClass="button-outlined"/>
+                        </HBox>
+
                         <GridPane hgap="10" vgap="12">
                             <columnConstraints>
                                 <ColumnConstraints minWidth="140"/>
                                 <ColumnConstraints hgrow="ALWAYS"/>
                             </columnConstraints>
 
-                            <Label text="Report Path" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
-                            <HBox spacing="0" GridPane.rowIndex="0" GridPane.columnIndex="1">
-                                <TextField fx:id="reportPathField" promptText="e.g. /u01/oracle/reports"
+                            <Label text="Data Sources" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                            <ComboBox fx:id="reportDataSourceCombo" editable="true" promptText="e.g. capita_ds"
+                                      maxWidth="Infinity" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+
+                            <Label text="Model Path" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                            <HBox fx:id="reportModelPathBox" spacing="0" GridPane.rowIndex="1" GridPane.columnIndex="1">
+                                <TextField fx:id="reportModelPathField" promptText="e.g. /~weblogic/SCML/Model"
                                            styleClass="left-pill" HBox.hgrow="ALWAYS"/>
-                                <Button text="Browse…" onAction="#onBrowseReportPath" styleClass="right-pill"/>
+                                <Button fx:id="reportModelTreeButton" onAction="#onToggleModelTree"
+                                        styleClass="right-pill"/>
+                            </HBox>
+
+                            <Label text="Report Path" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+                            <HBox fx:id="reportPathBox" spacing="0" GridPane.rowIndex="2" GridPane.columnIndex="1">
+                                <TextField fx:id="reportPathField" promptText="e.g. /~weblogic/SCML/Reports"
+                                           styleClass="left-pill" HBox.hgrow="ALWAYS"/>
+                                <Button fx:id="reportPathTreeButton" onAction="#onToggleReportTree"
+                                        styleClass="right-pill"/>
                             </HBox>
                         </GridPane>
                     </VBox>

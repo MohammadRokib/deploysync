@@ -1,5 +1,8 @@
 package com.deploysync.view.serversetup;
 
+import com.deploysync.model.reportserver.dto.ReportCatalogFolder;
+import com.deploysync.model.reportserver.dto.ReportServerMetadataResult;
+import com.deploysync.model.reportserver.service.ReportServerService;
 import com.deploysync.model.serversetup.entity.EnvironmentSetup;
 import com.deploysync.model.serversetup.entity.ServerCredentials;
 import com.deploysync.model.serversetup.service.ServerSetupStore;
@@ -44,14 +47,18 @@ public class ServerSetupController implements ShellModule {
 
     private final ServerSetupStore serverSetupStore;
     private final WeblogicService weblogicService;
+    private final ReportServerService reportServerService;
 
     @FXML private Button addEnvironmentButton;
     @FXML private FlowPane environmentGrid;
     @FXML private Label emptyStateLabel;
 
-    public ServerSetupController(ServerSetupStore serverSetupStore, WeblogicService weblogicService) {
+    public ServerSetupController(ServerSetupStore serverSetupStore,
+                                 WeblogicService weblogicService,
+                                 ReportServerService reportServerService) {
         this.serverSetupStore = serverSetupStore;
         this.weblogicService = weblogicService;
+        this.reportServerService = reportServerService;
     }
 
     @Override public String displayName() { return "Server Setup"; }
@@ -150,7 +157,9 @@ public class ServerSetupController implements ShellModule {
                     modalStage,
                     existing,
                     candidate -> isDuplicateName(candidate, originalName),
-                    this::fetchWeblogicMetadata
+                    this::fetchWeblogicMetadata,
+                    this::fetchReportMetadata,
+                    this::fetchReportChildFolders
             );
 
             modalStage.setScene(modalScene);
@@ -180,6 +189,22 @@ public class ServerSetupController implements ShellModule {
             return WeblogicMetadataResult.failure("Application Server port must be a valid number.");
         }
         return weblogicService.fetchMetadata(credentials.host(), port, credentials.username(), credentials.password());
+    }
+
+    private ReportServerMetadataResult fetchReportMetadata(ServerCredentials credentials) {
+        int port;
+        try {
+            port = Integer.parseInt(credentials.port().trim());
+        } catch (NumberFormatException e) {
+            return ReportServerMetadataResult.failure("Report Server port must be a valid number.");
+        }
+        return reportServerService.fetchMetadata(credentials.host(), port, credentials.username(), credentials.password());
+    }
+
+    private List<ReportCatalogFolder> fetchReportChildFolders(ServerCredentials credentials, String folderPath) {
+        int port = Integer.parseInt(credentials.port().trim());
+        return reportServerService.fetchChildFolders(
+                credentials.host(), port, credentials.username(), credentials.password(), folderPath);
     }
 
     private boolean isDuplicateName(String candidateName, String ignoreName) {
