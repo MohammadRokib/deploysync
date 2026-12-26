@@ -8,7 +8,7 @@ import java.util.List;
 public record ReportServerMetadataResult(
         boolean success,
         String message,
-        List<String> dataSources,
+        List<ReportDataSourceInfo> dataSources,
         List<ReportCatalogFolder> rootFolders) {
 
     public ReportServerMetadataResult {

@@ -3,6 +3,7 @@ package com.deploysync.view.serversetup;
 import com.deploysync.model.database.dto.DatabaseCheckResult;
 import com.deploysync.model.database.dto.DatabaseType;
 import com.deploysync.model.reportserver.dto.ReportCatalogFolder;
+import com.deploysync.model.reportserver.dto.ReportDataSourceInfo;
 import com.deploysync.model.reportserver.dto.ReportServerMetadataResult;
 import com.deploysync.model.serversetup.entity.ApplicationServerConfig;
 import com.deploysync.model.serversetup.entity.DatabaseServerConfig;
@@ -23,6 +24,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
@@ -83,6 +85,7 @@ public class ServerSetupModalController {
     private final BooleanProperty checkingDb = new SimpleBooleanProperty(false);
     private final BooleanProperty reportTreeReady = new SimpleBooleanProperty(false);
     private final Map<String, WeblogicDeploymentInfo> deploymentsByName = new LinkedHashMap<>();
+    private final Map<String, ReportDataSourceInfo> reportDataSourcesByName = new LinkedHashMap<>();
     private final ReportCatalogTreeDropdown reportTreeDropdown = new ReportCatalogTreeDropdown();
 
     private Stage stage;
@@ -132,6 +135,19 @@ public class ServerSetupModalController {
                         .or(Bindings.createBooleanBinding(
                                 () -> dbServiceNameField.getText().trim().isEmpty(),
                                 dbServiceNameField.textProperty())));
+
+        reportDataSourceCombo.setCellFactory(listView -> new ListCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                } else {
+                    ReportDataSourceInfo info = reportDataSourcesByName.get(item);
+                    setText(info != null ? info.displayLabel() : item);
+                }
+            }
+        });
 
         reportModelTreeButton.setGraphic(new FontIcon(MaterialDesignC.CHEVRON_DOWN));
         reportPathTreeButton.setGraphic(new FontIcon(MaterialDesignC.CHEVRON_DOWN));
@@ -498,10 +514,15 @@ public class ServerSetupModalController {
             return;
         }
 
+        reportDataSourcesByName.clear();
+        for (ReportDataSourceInfo info : result.dataSources()) {
+            reportDataSourcesByName.put(info.name(), info);
+        }
+
         String currentDataSource = readComboText(reportDataSourceCombo);
         updatingCombos = true;
         try {
-            replaceComboItems(reportDataSourceCombo, result.dataSources(), currentDataSource);
+            replaceComboItems(reportDataSourceCombo, List.copyOf(reportDataSourcesByName.keySet()), currentDataSource);
         } finally {
             updatingCombos = false;
         }

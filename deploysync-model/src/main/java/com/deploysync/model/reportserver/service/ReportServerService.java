@@ -1,6 +1,7 @@
 package com.deploysync.model.reportserver.service;
 
 import com.deploysync.model.reportserver.dto.ReportCatalogFolder;
+import com.deploysync.model.reportserver.dto.ReportDataSourceInfo;
 import com.deploysync.model.reportserver.dto.ReportServerMetadataResult;
 import org.springframework.stereotype.Service;
 import org.w3c.dom.Document;
@@ -27,10 +28,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Discovers BI Publisher data sources and catalog folders using {@code bi-security-login} session auth.
+ * Discovers BI Publisher data sources (with JDBC host lookup) and catalog folders.
  */
 @Service
 public class ReportServerService {
@@ -38,8 +42,15 @@ public class ReportServerService {
     private static final String DS_ENDPOINT = "/xmlpserver/servlet/res?cmd=ds";
     private static final String CATALOG_TREE_ENDPOINT = "/xmlpserver/servlet/action?action=catalog&t=FOLDER&f=";
     private static final String LOGIN_ENDPOINT = "/bi-security-login/login";
+    private static final String DS_CONFIG_SOAP_ENDPOINT = "/xmlpserver/services/v2/DataSourceConfigService";
+
+    private static final Pattern TNS_HOST_PATTERN =
+            Pattern.compile("\\(\\s*HOST\\s*=\\s*([^)\\s]+)\\s*\\)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SLASH_HOST_PATTERN = Pattern.compile("//([^/:;?\\s]+)");
+    private static final Pattern AT_HOST_PATTERN = Pattern.compile("@([^/:(\\s]+)");
 
     private final Map<SessionKey, HttpClient> sessions = new ConcurrentHashMap<>();
+    private final HttpClient soapClient = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
 
     /**
      * Authenticates with the report server and retrieves configured data sources and root catalog folders.
@@ -56,7 +67,8 @@ public class ReportServerService {
             }
 
             sessions.put(key, outcome.client());
-            List<String> dataSources = parseDataSources(outcome.dataSourcesXml());
+            List<String> dataSourceNames = parseDataSourceNames(outcome.dataSourcesXml());
+            List<ReportDataSourceInfo> dataSources = enrichDataSources(rootUrl, username, password, dataSourceNames);
             List<ReportCatalogFolder> rootFolders = fetchFoldersWithClient(outcome.client(), rootUrl, "");
 
             String summary = "Loaded " + dataSources.size() + " data source(s), "
@@ -108,6 +120,105 @@ public class ReportServerService {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Folder request interrupted.", e);
         }
+    }
+
+    private List<ReportDataSourceInfo> enrichDataSources(String rootUrl, String username, String password,
+                                                         List<String> names) {
+        List<CompletableFuture<ReportDataSourceInfo>> futures = names.stream()
+                .map(name -> CompletableFuture.supplyAsync(
+                        () -> fetchJdbcDetails(rootUrl, username, password, name)))
+                .toList();
+
+        return futures.stream().map(CompletableFuture::join).toList();
+    }
+
+    private ReportDataSourceInfo fetchJdbcDetails(String rootUrl, String username, String password, String name) {
+        String soapBody = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+                + "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" "
+                + "xmlns:v2=\"http://xmlns.oracle.com/oxp/service/v2\">"
+                + "<soapenv:Header/>"
+                + "<soapenv:Body>"
+                + "<v2:getJdbcDataSource>"
+                + "<v2:dataSourceName>" + escapeXml(name) + "</v2:dataSourceName>"
+                + "<v2:adminUser>" + escapeXml(username) + "</v2:adminUser>"
+                + "<v2:adminPassword>" + escapeXml(password) + "</v2:adminPassword>"
+                + "</v2:getJdbcDataSource>"
+                + "</soapenv:Body>"
+                + "</soapenv:Envelope>";
+
+        try {
+            HttpResponse<String> response = soapClient.send(
+                    HttpRequest.newBuilder()
+                            .uri(URI.create(rootUrl + DS_CONFIG_SOAP_ENDPOINT))
+                            .timeout(TIMEOUT)
+                            .header("Content-Type", "text/xml; charset=utf-8")
+                            .header("SOAPAction", "\"\"")
+                            .POST(HttpRequest.BodyPublishers.ofString(soapBody))
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (response.statusCode() / 100 != 2) {
+                return new ReportDataSourceInfo(name, "", "");
+            }
+
+            String jdbcUrl = extractAttributeValue(response.body(), "JDBC_URL");
+            String dbHost = extractHostFromJdbcUrl(jdbcUrl);
+            return new ReportDataSourceInfo(name, dbHost, jdbcUrl);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new ReportDataSourceInfo(name, "", "");
+        } catch (IOException | IllegalStateException e) {
+            return new ReportDataSourceInfo(name, "", "");
+        }
+    }
+
+    private String extractAttributeValue(String xml, String targetKey) {
+        if (xml == null || xml.isBlank()) {
+            return "";
+        }
+        Document doc = parseXml(xml);
+        NodeList items = doc.getElementsByTagName("item");
+        for (int i = 0; i < items.getLength(); i++) {
+            Element item = (Element) items.item(i);
+            String key = directChildText(item, "key");
+            if (targetKey.equals(key)) {
+                return directChildText(item, "value");
+            }
+        }
+        return "";
+    }
+
+    private static String directChildText(Element parent, String tagName) {
+        NodeList children = parent.getElementsByTagName(tagName);
+        if (children.getLength() == 0) {
+            return "";
+        }
+        Element child = (Element) children.item(0);
+        if ("true".equalsIgnoreCase(child.getAttribute("xsi:nil"))) {
+            return "";
+        }
+        String text = child.getTextContent();
+        return text != null ? text.trim() : "";
+    }
+
+    static String extractHostFromJdbcUrl(String jdbcUrl) {
+        if (jdbcUrl == null || jdbcUrl.isBlank()) {
+            return "";
+        }
+        Matcher tns = TNS_HOST_PATTERN.matcher(jdbcUrl);
+        if (tns.find()) {
+            return tns.group(1).trim();
+        }
+        Matcher slash = SLASH_HOST_PATTERN.matcher(jdbcUrl);
+        if (slash.find()) {
+            return slash.group(1).trim();
+        }
+        Matcher at = AT_HOST_PATTERN.matcher(jdbcUrl);
+        if (at.find()) {
+            return at.group(1).trim();
+        }
+        return "";
     }
 
     private LoginOutcome authenticate(String rootUrl, String username, String password)
@@ -213,7 +324,7 @@ public class ReportServerService {
         return parseFolders(body);
     }
 
-    private List<String> parseDataSources(String xml) {
+    private List<String> parseDataSourceNames(String xml) {
         Document doc = parseXml(xml);
         NodeList nodes = doc.getElementsByTagName("datasource");
         List<String> result = new ArrayList<>();
@@ -290,6 +401,17 @@ public class ReportServerService {
 
     private static String urlEncode(String value) {
         return URLEncoder.encode(value != null ? value : "", StandardCharsets.UTF_8);
+    }
+
+    private static String escapeXml(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&apos;");
     }
 
     private record SessionKey(String rootUrl, String username, String password) {}
