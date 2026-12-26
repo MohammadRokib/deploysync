@@ -1,5 +1,7 @@
 package com.deploysync.view.serversetup;
 
+import com.deploysync.model.database.dto.DatabaseCheckResult;
+import com.deploysync.model.database.dto.DatabaseType;
 import com.deploysync.model.reportserver.dto.ReportCatalogFolder;
 import com.deploysync.model.reportserver.dto.ReportServerMetadataResult;
 import com.deploysync.model.serversetup.entity.ApplicationServerConfig;
@@ -68,12 +70,17 @@ public class ServerSetupModalController {
     @FXML private Button reportPathTreeButton;
 
     // Database Server
+    @FXML private ComboBox<DatabaseType> dbTypeCombo;
     @FXML private CommonServerFieldsController dbCommonFieldsController;
+    @FXML private Label dbServiceNameLabel;
     @FXML private TextField dbServiceNameField;
     @FXML private Label dbPreviewLabel;
+    @FXML private Label dbCheckStatusLabel;
+    @FXML private Button checkDbButton;
 
     private final BooleanProperty fetchingWeblogic = new SimpleBooleanProperty(false);
     private final BooleanProperty fetchingReportServer = new SimpleBooleanProperty(false);
+    private final BooleanProperty checkingDb = new SimpleBooleanProperty(false);
     private final BooleanProperty reportTreeReady = new SimpleBooleanProperty(false);
     private final Map<String, WeblogicDeploymentInfo> deploymentsByName = new LinkedHashMap<>();
     private final ReportCatalogTreeDropdown reportTreeDropdown = new ReportCatalogTreeDropdown();
@@ -86,6 +93,8 @@ public class ServerSetupModalController {
             creds -> ReportServerMetadataResult.failure("Report Server discovery service is unavailable.");
     private BiFunction<ServerCredentials, String, List<ReportCatalogFolder>> reportFolderFetcher =
             (creds, path) -> List.of();
+    private Function<DatabaseServerConfig, DatabaseCheckResult> dbConnectionChecker =
+            config -> DatabaseCheckResult.failure("Database service is unavailable.");
     private boolean updatingCombos;
     private EnvironmentSetup savedResult;
     private boolean deleted;
@@ -105,10 +114,24 @@ public class ServerSetupModalController {
                 "e.g. 172.17.0.1", "e.g. 1521", "e.g. icbdb"
         );
 
+        dbTypeCombo.getItems().setAll(DatabaseType.values());
+        dbTypeCombo.setValue(DatabaseType.ORACLE);
+        dbTypeCombo.valueProperty().addListener((obs, oldType, newType) -> {
+            DatabaseType resolved = newType != null ? newType : DatabaseType.ORACLE;
+            dbServiceNameLabel.setText(resolved.databaseLabel());
+            dbServiceNameField.setPromptText(resolved.databaseHint());
+            clearDbCheckStatus();
+        });
+
         fetchWeblogicButton.disableProperty().bind(
                 missingCredentialsBinding(appCommonFieldsController, fetchingWeblogic));
         fetchReportServerButton.disableProperty().bind(
                 missingCredentialsBinding(reportCommonFieldsController, fetchingReportServer));
+        checkDbButton.disableProperty().bind(
+                missingCredentialsBinding(dbCommonFieldsController, checkingDb)
+                        .or(Bindings.createBooleanBinding(
+                                () -> dbServiceNameField.getText().trim().isEmpty(),
+                                dbServiceNameField.textProperty())));
 
         reportModelTreeButton.setGraphic(new FontIcon(MaterialDesignC.CHEVRON_DOWN));
         reportPathTreeButton.setGraphic(new FontIcon(MaterialDesignC.CHEVRON_DOWN));
@@ -139,23 +162,32 @@ public class ServerSetupModalController {
         });
 
         dbPreviewLabel.textProperty().bind(Bindings.createStringBinding(() -> {
+            DatabaseType type = selectedDatabaseType();
+            String defaultPort = String.valueOf(type.defaultPort());
             String host = dbCommonFieldsController.hostProperty().get().trim();
             String port = dbCommonFieldsController.portProperty().get().trim();
             String user = dbCommonFieldsController.usernameProperty().get().trim();
             String service = dbServiceNameField.getText().trim();
             if (host.isEmpty() && port.isEmpty() && user.isEmpty() && service.isEmpty()) {
-                return "Preview: user@host:1521/serviceName";
+                return "Preview: user@host:" + defaultPort + "/serviceName";
             }
             return "Preview: "
                     + (user.isEmpty() ? "<user>" : user) + "@"
                     + (host.isEmpty() ? "<host>" : host) + ":"
-                    + (port.isEmpty() ? "1521" : port) + "/"
+                    + (port.isEmpty() ? defaultPort : port) + "/"
                     + (service.isEmpty() ? "<service>" : service);
         },
+                dbTypeCombo.valueProperty(),
                 dbCommonFieldsController.hostProperty(),
                 dbCommonFieldsController.portProperty(),
                 dbCommonFieldsController.usernameProperty(),
                 dbServiceNameField.textProperty()));
+
+        dbCommonFieldsController.hostProperty().addListener((o, ov, nv) -> clearDbCheckStatus());
+        dbCommonFieldsController.portProperty().addListener((o, ov, nv) -> clearDbCheckStatus());
+        dbCommonFieldsController.usernameProperty().addListener((o, ov, nv) -> clearDbCheckStatus());
+        dbCommonFieldsController.passwordProperty().addListener((o, ov, nv) -> clearDbCheckStatus());
+        dbServiceNameField.textProperty().addListener((o, ov, nv) -> clearDbCheckStatus());
     }
 
     public void init(Stage stage,
@@ -163,7 +195,8 @@ public class ServerSetupModalController {
                      Predicate<String> duplicateNameCheck,
                      Function<ServerCredentials, WeblogicMetadataResult> weblogicMetadataFetcher,
                      Function<ServerCredentials, ReportServerMetadataResult> reportMetadataFetcher,
-                     BiFunction<ServerCredentials, String, List<ReportCatalogFolder>> reportFolderFetcher) {
+                     BiFunction<ServerCredentials, String, List<ReportCatalogFolder>> reportFolderFetcher,
+                     Function<DatabaseServerConfig, DatabaseCheckResult> dbConnectionChecker) {
         this.stage = stage;
         this.duplicateNameCheck = duplicateNameCheck != null ? duplicateNameCheck : name -> false;
         if (weblogicMetadataFetcher != null) {
@@ -174,6 +207,9 @@ public class ServerSetupModalController {
         }
         if (reportFolderFetcher != null) {
             this.reportFolderFetcher = reportFolderFetcher;
+        }
+        if (dbConnectionChecker != null) {
+            this.dbConnectionChecker = dbConnectionChecker;
         }
 
         stage.setOnHidden(e -> reportTreeDropdown.hide());
@@ -189,6 +225,7 @@ public class ServerSetupModalController {
         appCommonFieldsController.setCredentials(source.applicationServer().connection());
         reportCommonFieldsController.setCredentials(source.reportServer().connection());
         dbCommonFieldsController.setCredentials(source.databaseServer().connection());
+        dbTypeCombo.setValue(source.databaseServer().type());
 
         updatingCombos = true;
         try {
@@ -203,6 +240,7 @@ public class ServerSetupModalController {
         reportModelPathField.setText(source.reportServer().modelPath());
         reportPathField.setText(source.reportServer().reportPath());
         dbServiceNameField.setText(source.databaseServer().serviceName());
+        clearDbCheckStatus();
     }
 
     public EnvironmentSetup getSavedResult() {
@@ -283,6 +321,48 @@ public class ServerSetupModalController {
     }
 
     @FXML
+    private void onCheckDatabaseConnection() {
+        if (!dbCommonFieldsController.isPortValidOrBlank()) {
+            setDbCheckStatus(false, "Database port must be between 1 and 65535.");
+            return;
+        }
+
+        DatabaseServerConfig config = new DatabaseServerConfig(
+                selectedDatabaseType(),
+                dbCommonFieldsController.getCredentials(),
+                dbServiceNameField.getText()
+        );
+        checkingDb.set(true);
+        setDbCheckPending("Checking connection...");
+
+        Task<DatabaseCheckResult> task = new Task<>() {
+            @Override
+            protected DatabaseCheckResult call() {
+                return dbConnectionChecker.apply(config);
+            }
+        };
+
+        task.setOnSucceeded(event -> {
+            checkingDb.set(false);
+            DatabaseCheckResult result = task.getValue();
+            if (result == null) {
+                setDbCheckStatus(false, "Database check failed.");
+            } else {
+                setDbCheckStatus(result.success(), result.message());
+            }
+        });
+        task.setOnFailed(event -> {
+            checkingDb.set(false);
+            Throwable ex = task.getException();
+            setDbCheckStatus(false, "Check failed: " + (ex != null ? ex.getMessage() : "unknown error"));
+        });
+
+        Thread thread = new Thread(task, "db-connection-check");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    @FXML
     private void onToggleModelTree() {
         reportTreeDropdown.toggle(reportModelPathBox, reportModelPathField);
     }
@@ -338,6 +418,7 @@ public class ServerSetupModalController {
                         reportPathField.getText()
                 ),
                 new DatabaseServerConfig(
+                        selectedDatabaseType(),
                         dbCommonFieldsController.getCredentials(),
                         dbServiceNameField.getText()
                 )
@@ -431,6 +512,33 @@ public class ServerSetupModalController {
         );
         reportTreeReady.set(!result.rootFolders().isEmpty());
         reportFetchStatusLabel.setText(result.message());
+    }
+
+    private DatabaseType selectedDatabaseType() {
+        DatabaseType selected = dbTypeCombo.getValue();
+        return selected != null ? selected : DatabaseType.ORACLE;
+    }
+
+    private void setDbCheckPending(String message) {
+        dbCheckStatusLabel.getStyleClass().removeAll("status-success", "status-error");
+        if (!dbCheckStatusLabel.getStyleClass().contains("text-muted")) {
+            dbCheckStatusLabel.getStyleClass().add("text-muted");
+        }
+        dbCheckStatusLabel.setText(message);
+    }
+
+    private void setDbCheckStatus(boolean success, String message) {
+        dbCheckStatusLabel.getStyleClass().removeAll("text-muted", "status-success", "status-error");
+        dbCheckStatusLabel.getStyleClass().add(success ? "status-success" : "status-error");
+        dbCheckStatusLabel.setText(message);
+    }
+
+    private void clearDbCheckStatus() {
+        dbCheckStatusLabel.getStyleClass().removeAll("status-success", "status-error");
+        if (!dbCheckStatusLabel.getStyleClass().contains("text-muted")) {
+            dbCheckStatusLabel.getStyleClass().add("text-muted");
+        }
+        dbCheckStatusLabel.setText("");
     }
 
     private BooleanBinding missingCredentialsBinding(CommonServerFieldsController fields, BooleanProperty busy) {

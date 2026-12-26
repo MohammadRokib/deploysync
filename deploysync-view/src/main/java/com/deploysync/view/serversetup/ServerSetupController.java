@@ -1,8 +1,11 @@
 package com.deploysync.view.serversetup;
 
+import com.deploysync.model.database.dto.DatabaseCheckResult;
+import com.deploysync.model.database.service.DatabaseService;
 import com.deploysync.model.reportserver.dto.ReportCatalogFolder;
 import com.deploysync.model.reportserver.dto.ReportServerMetadataResult;
 import com.deploysync.model.reportserver.service.ReportServerService;
+import com.deploysync.model.serversetup.entity.DatabaseServerConfig;
 import com.deploysync.model.serversetup.entity.EnvironmentSetup;
 import com.deploysync.model.serversetup.entity.ServerCredentials;
 import com.deploysync.model.serversetup.service.ServerSetupStore;
@@ -48,6 +51,7 @@ public class ServerSetupController implements ShellModule {
     private final ServerSetupStore serverSetupStore;
     private final WeblogicService weblogicService;
     private final ReportServerService reportServerService;
+    private final DatabaseService databaseService;
 
     @FXML private Button addEnvironmentButton;
     @FXML private FlowPane environmentGrid;
@@ -55,10 +59,12 @@ public class ServerSetupController implements ShellModule {
 
     public ServerSetupController(ServerSetupStore serverSetupStore,
                                  WeblogicService weblogicService,
-                                 ReportServerService reportServerService) {
+                                 ReportServerService reportServerService,
+                                 DatabaseService databaseService) {
         this.serverSetupStore = serverSetupStore;
         this.weblogicService = weblogicService;
         this.reportServerService = reportServerService;
+        this.databaseService = databaseService;
     }
 
     @Override public String displayName() { return "Server Setup"; }
@@ -159,7 +165,8 @@ public class ServerSetupController implements ShellModule {
                     candidate -> isDuplicateName(candidate, originalName),
                     this::fetchWeblogicMetadata,
                     this::fetchReportMetadata,
-                    this::fetchReportChildFolders
+                    this::fetchReportChildFolders,
+                    this::checkDatabaseConnection
             );
 
             modalStage.setScene(modalScene);
@@ -205,6 +212,23 @@ public class ServerSetupController implements ShellModule {
         int port = Integer.parseInt(credentials.port().trim());
         return reportServerService.fetchChildFolders(
                 credentials.host(), port, credentials.username(), credentials.password(), folderPath);
+    }
+
+    private DatabaseCheckResult checkDatabaseConnection(DatabaseServerConfig config) {
+        int port;
+        try {
+            port = Integer.parseInt(config.connection().port().trim());
+        } catch (NumberFormatException e) {
+            return DatabaseCheckResult.failure("Database port must be a valid number.");
+        }
+        return databaseService.checkConnection(
+                config.type(),
+                config.connection().host(),
+                port,
+                config.connection().username(),
+                config.connection().password(),
+                config.serviceName()
+        );
     }
 
     private boolean isDuplicateName(String candidateName, String ignoreName) {

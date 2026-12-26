@@ -1,19 +1,23 @@
 package com.deploysync.model.serversetup.entity;
 
+import com.deploysync.model.database.dto.DatabaseType;
+
 /**
- * Configuration for an Oracle / Database Server (e.g. user@host:port/serviceName).
+ * Configuration for a Database Server (defaulting to Oracle: user@host:port/serviceName).
  */
 public record DatabaseServerConfig(
+        DatabaseType type,
         ServerCredentials connection,
         String serviceName) implements ServerBlockConfig {
 
     public DatabaseServerConfig {
+        type = type != null ? type : DatabaseType.ORACLE;
         connection = connection != null ? connection : ServerCredentials.empty();
         serviceName = normalize(serviceName);
     }
 
     public static DatabaseServerConfig empty() {
-        return new DatabaseServerConfig(ServerCredentials.empty(), "");
+        return new DatabaseServerConfig(DatabaseType.ORACLE, ServerCredentials.empty(), "");
     }
 
     @Override
@@ -30,7 +34,7 @@ public record DatabaseServerConfig(
         }
         String user = connection.username().isBlank() ? "<user>" : connection.username();
         String host = connection.host().isBlank() ? "<host>" : connection.host();
-        String port = connection.port().isBlank() ? "1521" : connection.port();
+        String port = connection.port().isBlank() ? String.valueOf(type.defaultPort()) : connection.port();
         String service = serviceName.isBlank() ? "<service>" : serviceName;
         return user + "@" + host + ":" + port + "/" + service;
     }

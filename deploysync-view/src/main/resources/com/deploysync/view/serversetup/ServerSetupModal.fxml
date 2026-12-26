@@ -138,6 +138,17 @@
                             <Label text="Database Server" styleClass="title-4"/>
                         </HBox>
 
+                        <GridPane hgap="10" vgap="12">
+                            <columnConstraints>
+                                <ColumnConstraints minWidth="140"/>
+                                <ColumnConstraints hgrow="ALWAYS"/>
+                            </columnConstraints>
+
+                            <Label text="Database Type" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                            <ComboBox fx:id="dbTypeCombo" maxWidth="Infinity"
+                                      GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                        </GridPane>
+
                         <fx:include fx:id="dbCommonFields" source="CommonServerFields.fxml"/>
 
                         <GridPane hgap="10" vgap="12">
@@ -146,12 +157,20 @@
                                 <ColumnConstraints hgrow="ALWAYS"/>
                             </columnConstraints>
 
-                            <Label text="Service Name" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                            <Label fx:id="dbServiceNameLabel" text="Service Name"
+                                   GridPane.rowIndex="0" GridPane.columnIndex="0"/>
                             <TextField fx:id="dbServiceNameField" promptText="e.g. orclpdb1"
                                        GridPane.rowIndex="0" GridPane.columnIndex="1"/>
                         </GridPane>
 
                         <Label fx:id="dbPreviewLabel" styleClass="text-muted, text-small"/>
+
+                        <HBox spacing="10" alignment="CENTER_RIGHT">
+                            <Label fx:id="dbCheckStatusLabel" styleClass="text-muted, text-small"
+                                   wrapText="true" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                            <Button fx:id="checkDbButton" text="Check Connection"
+                                    onAction="#onCheckDatabaseConnection" styleClass="button-outlined"/>
+                        </HBox>
                     </VBox>
                 </VBox>
             </content>
