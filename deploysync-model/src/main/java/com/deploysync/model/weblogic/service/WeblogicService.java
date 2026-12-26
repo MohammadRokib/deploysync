@@ -9,23 +9,33 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.channels.UnresolvedAddressException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class WeblogicService {
-    private static final int MAX_ERROR_LENGTH = 300;
+    private static final int MAX_ERROR_LENGTH = 220;
     private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration REDEPLOY_TIMEOUT = Duration.ofMinutes(5);
+    private static final Pattern HTML_TITLE_PATTERN =
+            Pattern.compile("<title>(.*?)</title>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final String APP_DEPLOYMENTS_PATH =
             "/domainConfig/appDeployments?links=none&fields=name,applicationName,moduleType,absoluteSourcePath,sourcePath,targets";
     private static final String SERVERS_PATH =
@@ -69,7 +79,15 @@ public class WeblogicService {
      * Fetches deployed {@code .ear} applications and configured server/cluster targets from WebLogic {@code domainConfig}.
      */
     public WeblogicMetadataResult fetchMetadata(String host, int port, String username, String password) {
-        String baseUrl = "http://" + host + ":" + port + "/management/weblogic/latest";
+        String cleanHost = host != null ? host.trim() : "";
+        if (cleanHost.isEmpty()) {
+            return WeblogicMetadataResult.failure("Application Server Host / IP is required.");
+        }
+        if (port < 1 || port > 65535) {
+            return WeblogicMetadataResult.failure("Application Server port must be between 1 and 65535.");
+        }
+
+        String baseUrl = "http://" + cleanHost + ":" + port + "/management/weblogic/latest";
 
         DeploymentResult deploymentsRaw = sendRequest(
                 baseUrl + APP_DEPLOYMENTS_PATH, "GET", null, username, password, DEFAULT_TIMEOUT);
@@ -173,8 +191,15 @@ public class WeblogicService {
         String credentials = username + ":" + password;
         String basicAuth = Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
 
+        URI parsedUri;
+        try {
+            parsedUri = URI.create(uri);
+        } catch (IllegalArgumentException e) {
+            return new DeploymentResult(false, "Invalid server URL. Check Host / IP and Port.");
+        }
+
         HttpRequest.Builder builder = HttpRequest.newBuilder()
-                .uri(URI.create(uri))
+                .uri(parsedUri)
                 .timeout(timeout)
                 .header("Authorization", "Basic " + basicAuth)
                 .header("X-Requested-By", "automation")
@@ -190,15 +215,41 @@ public class WeblogicService {
         try {
             HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() / 100 != 2) {
-                return new DeploymentResult(false, "HTTP " + response.statusCode() + ": " + summarizeError(response.body()));
+                return new DeploymentResult(false, summarizeHttpFailure(response.statusCode(), response.body()));
             }
             return new DeploymentResult(true, response.body());
         } catch (IOException e) {
-            return new DeploymentResult(false, "Request failed: " + e.getMessage());
+            return new DeploymentResult(false, summarizeIoFailure(e));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return new DeploymentResult(false, "Request interrupted.");
         }
+    }
+
+    private String summarizeHttpFailure(int statusCode, String body) {
+        return switch (statusCode) {
+            case 401 -> "Authentication failed (HTTP 401). Check Application Server username and password.";
+            case 403 -> "Access denied (HTTP 403). Check Application Server user permissions.";
+            case 404 -> "WebLogic REST endpoint not found (HTTP 404). Check host and port.";
+            default -> "HTTP " + statusCode + ": " + summarizeError(body);
+        };
+    }
+
+    private String summarizeIoFailure(IOException e) {
+        if (e instanceof HttpConnectTimeoutException || e instanceof HttpTimeoutException) {
+            return "Connection timed out. Check host, port, or network.";
+        }
+        if (e instanceof ConnectException) {
+            return "Connection refused. Check host and port (is WebLogic running?).";
+        }
+        if (e instanceof UnknownHostException || e.getCause() instanceof UnresolvedAddressException) {
+            return "Host could not be reached. Check Host / IP.";
+        }
+        String message = e.getMessage();
+        if (message == null || message.isBlank()) {
+            return "Request failed (" + e.getClass().getSimpleName() + ").";
+        }
+        return "Request failed: " + truncate(message.replaceAll("\\s+", " "));
     }
 
     private String summarizeError(String body) {
@@ -213,13 +264,28 @@ public class WeblogicService {
                 detail = node.path("message").asText(null);
             }
             if (detail != null && !detail.isBlank()) {
-                return truncate(detail);
+                return truncate(detail.replaceAll("\\s+", " "));
             }
         } catch (IOException e) {
-            // not JSON - fall through to raw truncation below
+            // not JSON - fall through to HTML / raw formatting below
         }
 
-        return truncate(body);
+        String lower = body.stripLeading().toLowerCase(Locale.ROOT);
+        if (lower.startsWith("<!doctype") || lower.startsWith("<html")) {
+            Matcher titleMatcher = HTML_TITLE_PATTERN.matcher(body);
+            if (titleMatcher.find()) {
+                String title = titleMatcher.group(1).replaceAll("\\s+", " ").strip();
+                if (!title.isEmpty()) {
+                    return truncate(title);
+                }
+            }
+            String stripped = body.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").strip();
+            if (!stripped.isEmpty()) {
+                return truncate(stripped);
+            }
+        }
+
+        return truncate(body.replaceAll("\\s+", " "));
     }
 
     private String truncate(String text) {

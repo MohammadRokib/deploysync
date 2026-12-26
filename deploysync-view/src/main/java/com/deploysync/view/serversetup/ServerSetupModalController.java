@@ -123,7 +123,7 @@ public class ServerSetupModalController {
             DatabaseType resolved = newType != null ? newType : DatabaseType.ORACLE;
             dbServiceNameLabel.setText(resolved.databaseLabel());
             dbServiceNameField.setPromptText(resolved.databaseHint());
-            clearDbCheckStatus();
+            clearStatus(dbCheckStatusLabel);
         });
 
         fetchWeblogicButton.disableProperty().bind(
@@ -199,11 +199,10 @@ public class ServerSetupModalController {
                 dbCommonFieldsController.usernameProperty(),
                 dbServiceNameField.textProperty()));
 
-        dbCommonFieldsController.hostProperty().addListener((o, ov, nv) -> clearDbCheckStatus());
-        dbCommonFieldsController.portProperty().addListener((o, ov, nv) -> clearDbCheckStatus());
-        dbCommonFieldsController.usernameProperty().addListener((o, ov, nv) -> clearDbCheckStatus());
-        dbCommonFieldsController.passwordProperty().addListener((o, ov, nv) -> clearDbCheckStatus());
-        dbServiceNameField.textProperty().addListener((o, ov, nv) -> clearDbCheckStatus());
+        clearOnCredentialChange(appCommonFieldsController, weblogicFetchStatusLabel);
+        clearOnCredentialChange(reportCommonFieldsController, reportFetchStatusLabel);
+        clearOnCredentialChange(dbCommonFieldsController, dbCheckStatusLabel);
+        dbServiceNameField.textProperty().addListener((o, ov, nv) -> clearStatus(dbCheckStatusLabel));
     }
 
     public void init(Stage stage,
@@ -256,7 +255,9 @@ public class ServerSetupModalController {
         reportModelPathField.setText(source.reportServer().modelPath());
         reportPathField.setText(source.reportServer().reportPath());
         dbServiceNameField.setText(source.databaseServer().serviceName());
-        clearDbCheckStatus();
+        clearStatus(weblogicFetchStatusLabel);
+        clearStatus(reportFetchStatusLabel);
+        clearStatus(dbCheckStatusLabel);
     }
 
     public EnvironmentSetup getSavedResult() {
@@ -270,13 +271,14 @@ public class ServerSetupModalController {
     @FXML
     private void onFetchWeblogic() {
         if (!appCommonFieldsController.isPortValidOrBlank()) {
-            weblogicFetchStatusLabel.setText("Application Server port must be between 1 and 65535.");
+            setStatus(weblogicFetchStatusLabel, "status-error",
+                    "Application Server port must be between 1 and 65535.");
             return;
         }
 
         ServerCredentials credentials = appCommonFieldsController.getCredentials();
         fetchingWeblogic.set(true);
-        weblogicFetchStatusLabel.setText("Loading from WebLogic...");
+        setStatus(weblogicFetchStatusLabel, "text-muted", "Loading from WebLogic...");
 
         Task<WeblogicMetadataResult> task = new Task<>() {
             @Override
@@ -292,7 +294,8 @@ public class ServerSetupModalController {
         task.setOnFailed(event -> {
             fetchingWeblogic.set(false);
             Throwable ex = task.getException();
-            weblogicFetchStatusLabel.setText("Failed to load: " + (ex != null ? ex.getMessage() : "unknown error"));
+            setStatus(weblogicFetchStatusLabel, "status-error",
+                    "Failed to load: " + (ex != null ? ex.getMessage() : "unknown error"));
         });
 
         Thread thread = new Thread(task, "weblogic-discovery");
@@ -303,14 +306,15 @@ public class ServerSetupModalController {
     @FXML
     private void onFetchReportServer() {
         if (!reportCommonFieldsController.isPortValidOrBlank()) {
-            reportFetchStatusLabel.setText("Report Server port must be between 1 and 65535.");
+            setStatus(reportFetchStatusLabel, "status-error",
+                    "Report Server port must be between 1 and 65535.");
             return;
         }
 
         reportTreeDropdown.hide();
         ServerCredentials credentials = reportCommonFieldsController.getCredentials();
         fetchingReportServer.set(true);
-        reportFetchStatusLabel.setText("Loading from Report Server...");
+        setStatus(reportFetchStatusLabel, "text-muted", "Loading from Report Server...");
 
         Task<ReportServerMetadataResult> task = new Task<>() {
             @Override
@@ -328,7 +332,8 @@ public class ServerSetupModalController {
             reportTreeReady.set(false);
             reportTreeDropdown.clear();
             Throwable ex = task.getException();
-            reportFetchStatusLabel.setText("Failed to load: " + (ex != null ? ex.getMessage() : "unknown error"));
+            setStatus(reportFetchStatusLabel, "status-error",
+                    "Failed to load: " + (ex != null ? ex.getMessage() : "unknown error"));
         });
 
         Thread thread = new Thread(task, "reportserver-discovery");
@@ -339,7 +344,7 @@ public class ServerSetupModalController {
     @FXML
     private void onCheckDatabaseConnection() {
         if (!dbCommonFieldsController.isPortValidOrBlank()) {
-            setDbCheckStatus(false, "Database port must be between 1 and 65535.");
+            setStatus(dbCheckStatusLabel, "status-error", "Database port must be between 1 and 65535.");
             return;
         }
 
@@ -349,7 +354,7 @@ public class ServerSetupModalController {
                 dbServiceNameField.getText()
         );
         checkingDb.set(true);
-        setDbCheckPending("Checking connection...");
+        setStatus(dbCheckStatusLabel, "text-muted", "Checking connection...");
 
         Task<DatabaseCheckResult> task = new Task<>() {
             @Override
@@ -362,15 +367,16 @@ public class ServerSetupModalController {
             checkingDb.set(false);
             DatabaseCheckResult result = task.getValue();
             if (result == null) {
-                setDbCheckStatus(false, "Database check failed.");
+                setStatus(dbCheckStatusLabel, "status-error", "Database check failed.");
             } else {
-                setDbCheckStatus(result.success(), result.message());
+                setStatus(dbCheckStatusLabel, result.success() ? "status-success" : "status-error", result.message());
             }
         });
         task.setOnFailed(event -> {
             checkingDb.set(false);
             Throwable ex = task.getException();
-            setDbCheckStatus(false, "Check failed: " + (ex != null ? ex.getMessage() : "unknown error"));
+            setStatus(dbCheckStatusLabel, "status-error",
+                    "Check failed: " + (ex != null ? ex.getMessage() : "unknown error"));
         });
 
         Thread thread = new Thread(task, "db-connection-check");
@@ -464,7 +470,8 @@ public class ServerSetupModalController {
 
     private void applyWeblogicMetadata(WeblogicMetadataResult result) {
         if (result == null || !result.success()) {
-            weblogicFetchStatusLabel.setText(result != null ? result.message() : "Failed to query WebLogic.");
+            setStatus(weblogicFetchStatusLabel, "status-error",
+                    result != null ? result.message() : "Failed to query WebLogic.");
             return;
         }
 
@@ -503,14 +510,15 @@ public class ServerSetupModalController {
             updatingCombos = false;
         }
 
-        weblogicFetchStatusLabel.setText(result.message());
+        setStatus(weblogicFetchStatusLabel, "text-muted", result.message());
     }
 
     private void applyReportMetadata(ReportServerMetadataResult result, ServerCredentials credentials) {
         if (result == null || !result.success()) {
             reportTreeReady.set(false);
             reportTreeDropdown.clear();
-            reportFetchStatusLabel.setText(result != null ? result.message() : "Failed to query Report Server.");
+            setStatus(reportFetchStatusLabel, "status-error",
+                    result != null ? result.message() : "Failed to query Report Server.");
             return;
         }
 
@@ -532,7 +540,7 @@ public class ServerSetupModalController {
                 folderPath -> reportFolderFetcher.apply(credentials, folderPath)
         );
         reportTreeReady.set(!result.rootFolders().isEmpty());
-        reportFetchStatusLabel.setText(result.message());
+        setStatus(reportFetchStatusLabel, "text-muted", result.message());
     }
 
     private DatabaseType selectedDatabaseType() {
@@ -540,26 +548,21 @@ public class ServerSetupModalController {
         return selected != null ? selected : DatabaseType.ORACLE;
     }
 
-    private void setDbCheckPending(String message) {
-        dbCheckStatusLabel.getStyleClass().removeAll("status-success", "status-error");
-        if (!dbCheckStatusLabel.getStyleClass().contains("text-muted")) {
-            dbCheckStatusLabel.getStyleClass().add("text-muted");
-        }
-        dbCheckStatusLabel.setText(message);
+    private void clearOnCredentialChange(CommonServerFieldsController fields, Label targetLabel) {
+        fields.hostProperty().addListener((o, ov, nv) -> clearStatus(targetLabel));
+        fields.portProperty().addListener((o, ov, nv) -> clearStatus(targetLabel));
+        fields.usernameProperty().addListener((o, ov, nv) -> clearStatus(targetLabel));
+        fields.passwordProperty().addListener((o, ov, nv) -> clearStatus(targetLabel));
     }
 
-    private void setDbCheckStatus(boolean success, String message) {
-        dbCheckStatusLabel.getStyleClass().removeAll("text-muted", "status-success", "status-error");
-        dbCheckStatusLabel.getStyleClass().add(success ? "status-success" : "status-error");
-        dbCheckStatusLabel.setText(message);
+    private void setStatus(Label label, String activeClass, String message) {
+        label.getStyleClass().removeAll("text-muted", "status-success", "status-error");
+        label.getStyleClass().add(activeClass);
+        label.setText(message);
     }
 
-    private void clearDbCheckStatus() {
-        dbCheckStatusLabel.getStyleClass().removeAll("status-success", "status-error");
-        if (!dbCheckStatusLabel.getStyleClass().contains("text-muted")) {
-            dbCheckStatusLabel.getStyleClass().add("text-muted");
-        }
-        dbCheckStatusLabel.setText("");
+    private void clearStatus(Label label) {
+        setStatus(label, "text-muted", "");
     }
 
     private BooleanBinding missingCredentialsBinding(CommonServerFieldsController fields, BooleanProperty busy) {
