@@ -1,0 +1,45 @@
+.connection-spinner {
+    -fx-min-width: 14;
+    -fx-pref-width: 14;
+    -fx-max-width: 14;
+    -fx-min-height: 14;
+    -fx-pref-height: 14;
+    -fx-max-height: 14;
+}
+
+.connection-spinner:indeterminate .segment {
+    -fx-background-color: -color-fg-muted;
+}
+
+.connection-text-loading {
+    -fx-text-fill: -color-fg-muted;
+}
+
+.connection-text-success {
+    -fx-text-fill: -color-success-fg;
+}
+
+.connection-text-error {
+    -fx-text-fill: -color-danger-fg;
+}
+
+.connection-icon-success {
+    -fx-icon-color: -color-success-fg;
+    -fx-icon-size: 14px;
+}
+
+.connection-icon-error {
+    -fx-icon-color: -color-danger-fg;
+    -fx-icon-size: 14px;
+}
+
+.connection-dismiss-button {
+    -fx-padding: 2 6 2 6;
+    -fx-min-width: 22;
+    -fx-min-height: 22;
+}
+
+.connection-dismiss-icon {
+    -fx-icon-color: -color-danger-fg;
+    -fx-icon-size: 13px;
+}

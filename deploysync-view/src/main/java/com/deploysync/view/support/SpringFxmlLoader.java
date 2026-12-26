@@ -17,6 +17,10 @@ public class SpringFxmlLoader {
     }
 
     public Parent load(String resourcePath) throws IOException {
+        return loadView(resourcePath).view();
+    }
+
+    public <C> LoadedView<C> loadView(String resourcePath) throws IOException {
         URL location = getClass().getResource(resourcePath);
         if (location == null) {
             throw new IllegalArgumentException("FXML resource not found: " + resourcePath);
@@ -24,6 +28,10 @@ public class SpringFxmlLoader {
 
         FXMLLoader loader = new FXMLLoader(location);
         loader.setControllerFactory(context::getBean);
-        return loader.load();
+        Parent view = loader.load();
+        return new LoadedView<>(view, loader.getController());
+    }
+
+    public record LoadedView<C>(Parent view, C controller) {
     }
 }
