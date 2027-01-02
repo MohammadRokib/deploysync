@@ -4,7 +4,7 @@ import com.deploysync.model.eardeployment.DeploymentResult;
 import com.deploysync.model.profile.EnvironmentProfile;
 import com.deploysync.model.profile.ProfileStore;
 import com.deploysync.model.weblogic.WeblogicConnection;
-import com.deploysync.model.weblogic.WeblogicService;
+import com.deploysync.model.weblogic.service.WeblogicService;
 import com.deploysync.view.shell.ShellModule;
 import com.deploysync.view.support.ActiveProfileHolder;
 import com.deploysync.view.support.Popups;

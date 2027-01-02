@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns="http://javafx.com/javafx"
+      xmlns:fx="http://javafx.com/fxml"
+      fx:controller="com.deploysync.view.serversetup.ServerSetupController"
+      stylesheets="@ServerSetup.css"
+      spacing="16" prefWidth="640">
+    <padding>
+        <Insets top="24" right="24" bottom="24" left="24"/>
+    </padding>
+
+    <HBox alignment="CENTER_LEFT" spacing="12">
+        <Label text="Server Setup" styleClass="title-3"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Button fx:id="addEnvironmentButton" text="Add Environment"
+                onAction="#onAddEnvironment" styleClass="button-outlined"/>
+    </HBox>
+
+    <VBox spacing="16" styleClass="card">
+        <FlowPane fx:id="environmentGrid" hgap="16" vgap="16"/>
+        <Label fx:id="emptyStateLabel"
+               text="No environments added yet. Click Add Environment to get started."
+               wrapText="true"
+               styleClass="text-muted, empty-state-label"
+               visible="false" managed="false"/>
+    </VBox>
+</VBox>

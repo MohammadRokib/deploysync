@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns="http://javafx.com/javafx"
+      xmlns:fx="http://javafx.com/fxml"
+      fx:controller="com.deploysync.view.patchdeployment.PatchDeploymentController"
+      stylesheets="@../serversetup/ServerSetup.css"
+      spacing="16" prefWidth="640">
+    <padding>
+        <Insets top="24" right="24" bottom="24" left="24"/>
+    </padding>
+
+    <HBox alignment="CENTER_LEFT" spacing="12">
+        <Label text="Patch Deployment" styleClass="title-3"/>
+    </HBox>
+
+    <VBox spacing="16" styleClass="card">
+        <FlowPane fx:id="environmentGrid" hgap="16" vgap="16"/>
+        <Label fx:id="emptyStateLabel"
+               text="No environments configured yet. Add an environment in Server Setup first."
+               wrapText="true"
+               styleClass="text-muted, empty-state-label"
+               visible="false" managed="false"/>
+    </VBox>
+</VBox>

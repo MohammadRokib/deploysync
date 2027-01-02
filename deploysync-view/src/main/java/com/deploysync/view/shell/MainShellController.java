@@ -6,6 +6,7 @@ import com.deploysync.view.support.SpringFxmlLoader;
 import com.deploysync.view.support.ThemeManager;
 import com.deploysync.view.support.WindowChrome;
 import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanExpression;
 import javafx.fxml.FXML;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -13,13 +14,16 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.kordamp.ikonli.materialdesign2.MaterialDesignW;
 import org.springframework.boot.info.BuildProperties;
@@ -29,6 +33,8 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 @Component
 public class MainShellController {
@@ -39,7 +45,7 @@ public class MainShellController {
     private final HostServicesHolder hostServicesHolder;
     private final BuildProperties buildProperties;
     private final Map<String, ShellModule> modulesByName = new LinkedHashMap<>();
-    private final Map<String, Tab> openTabsByModule = new LinkedHashMap<>();
+    private final Map<String, Tab> openTabsByKey = new LinkedHashMap<>();
 
     @FXML private ListView<String> moduleList;
     @FXML private TabPane tabPane;
@@ -117,12 +123,22 @@ public class MainShellController {
         });
 
         tabPane.getSelectionModel().selectedItemProperty().addListener((obs, oldTab, newTab) -> {
-            if (newTab != null) {
-                moduleList.getSelectionModel().select((String) newTab.getUserData());
+            if (newTab != null && newTab.getUserData() instanceof String key && modulesByName.containsKey(key)) {
+                moduleList.getSelectionModel().select(key);
+            } else {
+                moduleList.getSelectionModel().clearSelection();
             }
         });
 
         SplitPane.setResizableWithParent(moduleList, false);
+    }
+
+    /**
+     * Opens or focuses a tab for a secondary view that is not listed in the left navigation sidebar.
+     */
+    public <C> void openSubPage(String tabKey, String title, String fxmlResourcePath, Ikon icon,
+                                Function<C, BooleanExpression> busyExtractor, Consumer<C> controllerInitializer) {
+        openTab(tabKey, title, fxmlResourcePath, icon, busyExtractor, controllerInitializer);
     }
 
     @FXML
@@ -155,38 +171,61 @@ public class MainShellController {
             return;
         }
 
-        Tab existing = openTabsByModule.get(moduleName);
-        if (existing != null) {
-            selectWithoutFeedback(existing);
-            return;
-        }
-
         ShellModule module = modulesByName.get(moduleName);
         if (module == null) {
             throw new IllegalArgumentException("Unknown module: " + moduleName);
         }
 
+        openTab(moduleName, moduleName, module.fxmlResourcePath(), module.icon(),
+                controller -> module.busyProperty(), null);
+    }
+
+    private <C> void openTab(String tabKey, String title, String fxmlResourcePath, Ikon icon,
+                             Function<C, BooleanExpression> busyExtractor, Consumer<C> controllerInitializer) {
+        if (tabKey == null) {
+            return;
+        }
+
+        Tab existing = openTabsByKey.get(tabKey);
+        if (existing != null) {
+            selectWithoutFeedback(existing);
+            return;
+        }
+
         try {
-            Parent view = fxmlLoader.load(module.fxmlResourcePath());
-            if (view instanceof javafx.scene.layout.VBox) {
-                javafx.scene.control.ScrollPane sp = new javafx.scene.control.ScrollPane(view);
-                sp.setFitToWidth(true);
-                sp.getStyleClass().add("edge-to-edge");
-                view = sp;
+            SpringFxmlLoader.LoadedView<C> loaded = fxmlLoader.loadView(fxmlResourcePath);
+            C controller = loaded.controller();
+            if (controllerInitializer != null) {
+                controllerInitializer.accept(controller);
             }
 
-            Tab tab = new Tab(moduleName, view);
-            tab.setUserData(moduleName);
-            tab.setGraphic(new FontIcon(module.icon()));
-            tab.closableProperty().bind(module.busyProperty().not());
-            tab.setOnClosed(e -> openTabsByModule.remove(moduleName));
+            Parent view = wrapInScrollPaneIfNeeded(loaded.view());
 
-            openTabsByModule.put(moduleName, tab);
+            Tab tab = new Tab(title, view);
+            tab.setUserData(tabKey);
+            tab.setGraphic(new FontIcon(icon));
+            BooleanExpression busy = busyExtractor != null ? busyExtractor.apply(controller) : null;
+            if (busy != null) {
+                tab.closableProperty().bind(busy.not());
+            }
+            tab.setOnClosed(e -> openTabsByKey.remove(tabKey));
+
+            openTabsByKey.put(tabKey, tab);
             tabPane.getTabs().add(tab);
             selectWithoutFeedback(tab);
         } catch (IOException e) {
-            throw new IllegalStateException("Failed to load module view: " + module.fxmlResourcePath(), e);
+            throw new IllegalStateException("Failed to load view: " + fxmlResourcePath, e);
         }
+    }
+
+    private Parent wrapInScrollPaneIfNeeded(Parent view) {
+        if (view instanceof VBox) {
+            ScrollPane sp = new ScrollPane(view);
+            sp.setFitToWidth(true);
+            sp.getStyleClass().add("edge-to-edge");
+            return sp;
+        }
+        return view;
     }
 
     private void selectWithoutFeedback(Tab tab) {
